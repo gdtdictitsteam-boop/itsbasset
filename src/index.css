@@ -64,6 +64,7 @@
   }
 
   .print-container,
+  .print-report-sheet,
   .a4-print-sheet {
     width: 100% !important;
     max-width: 100% !important;
@@ -71,11 +72,29 @@
     margin: 0 !important;
     border: none !important;
     box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  .print-container .overflow-x-auto,
+  .print-report-sheet .overflow-x-auto {
+    overflow: visible !important;
+    width: 100% !important;
+    max-width: 100% !important;
   }
 
   .print-container table,
   .a4-print-sheet table {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
     page-break-inside: auto;
+  }
+
+  .print-container table th,
+  .print-container table td,
+  .a4-print-sheet table th,
+  .a4-print-sheet table td {
+    min-width: 0 !important;
   }
 
   .print-container tr,
@@ -90,19 +109,42 @@
   }
 
   .matrix-table {
-    font-size: 8.5px !important;
+    table-layout: fixed !important;
+    font-size: 7.5px !important;
     width: 100% !important;
+    max-width: 100% !important;
   }
 
   .matrix-table th,
   .matrix-table td {
     padding: 2px 1px !important;
     border-color: #000000 !important;
+    min-width: 0 !important;
+  }
+
+  .matrix-table thead th:nth-child(1) {
+    width: 22px !important;
+  }
+
+  .matrix-table thead th:nth-child(2) {
+    width: 42px !important;
+  }
+
+  .matrix-table thead th:nth-child(3) {
+    width: 120px !important;
+  }
+
+  .matrix-table thead th:nth-child(4) {
+    width: 32px !important;
+  }
+
+  .matrix-table thead th:nth-child(5) {
+    width: 38px !important;
   }
 
   .matrix-header-cell {
-    height: 145px !important;
-    font-size: 9px !important;
-    padding: 4px 2px !important;
+    height: 135px !important;
+    font-size: 8px !important;
+    padding: 3px 1px !important;
   }
 }

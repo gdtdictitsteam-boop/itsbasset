@@ -919,8 +919,34 @@ export function ExecutiveReportView() {
       definitionKh: string,
       logoColZeroIndexed: number
     ) => {
-      const leftEndCol = 3; // Columns A-C (1..3)
-      const rightStartCol = totalCols >= 11 ? 9 : totalCols === 10 ? 8 : Math.max(5, totalCols - 5); // Columns I-K on Sheet 1 (9..11)
+      // Left block: Columns 1..4
+      const leftEndCol = Math.min(4, Math.max(1, totalCols));
+      // Right block: Far right edge — Sheet 1 (11 cols) uses 10..11, Sheet 2 (10 cols) uses 9..10,
+      // and wide Matrix Sheet (totalCols > 11) uses (totalCols - 5)..totalCols flush to the last branch column.
+      const rightStartCol =
+        totalCols === 11
+          ? 10
+          : totalCols === 10
+            ? 9
+            : Math.max(leftEndCol + 2, totalCols - 5);
+
+      // Compute true visual horizontal center for the 82x82px logo from actual column widths
+      let computedLogoCol = logoColZeroIndexed;
+      if (Array.isArray(ws.columns) && ws.columns.length >= totalCols) {
+        const colWidths = Array.from({ length: totalCols }, (_, i) => Number(ws.columns[i]?.width || 8.43));
+        const totalWidth = colWidths.reduce((sum, w) => sum + w, 0);
+        const halfLogoInWidthUnits = 5.5; // ~82px / 2
+        const targetStart = Math.max(0, totalWidth / 2 - halfLogoInWidthUnits);
+        let accum = 0;
+        for (let i = 0; i < totalCols; i++) {
+          const w = colWidths[i];
+          if (accum + w >= targetStart) {
+            computedLogoCol = i + (targetStart - accum) / w;
+            break;
+          }
+          accum += w;
+        }
+      }
 
       // 1) Fill ALL cells in Rows 1..6 (Col 1..totalCols) with pure solid white (FFFFFFFF) and no grid borders
       for (let r = 1; r <= 6; r++) {
@@ -947,7 +973,7 @@ export function ExecutiveReportView() {
 
       ws.getCell(4, 1).value = 'លេខ៖ ........................... អពដ/នបព';
 
-      // Merge Left (Cols A-C, Rows 1-4) and Right (Cols I-K / H-J, Rows 1-4)
+      // Merge Left (Cols 1..4, Rows 1-4) and Right (rightStartCol..totalCols, Rows 1-4)
       for (let r = 1; r <= 4; r++) {
         ws.mergeCells(r, 1, r, leftEndCol);
         ws.mergeCells(r, rightStartCol, r, totalCols);
@@ -972,7 +998,7 @@ export function ExecutiveReportView() {
         alignment: { horizontal: 'center', vertical: 'middle' }
       });
 
-      // Style Right Motto Block (Rows 1-3)
+      // Style Right Motto Block (Rows 1-3) flush to the far right edge
       for (let r = 1; r <= 2; r++) {
         styleRowRange(ws, r, rightStartCol, totalCols, {
           font: { name: 'Khmer OS Muol Light', size: 11, bold: true, color: { argb: 'FF05402D' } },
@@ -986,7 +1012,7 @@ export function ExecutiveReportView() {
         alignment: { horizontal: 'center', vertical: 'middle' }
       });
 
-      // Dark Green Divider Border below Row 4 across all columns (Column A to K)
+      // Dark Green Divider Border below Row 4 across all columns (Column 1 to totalCols)
       for (let c = 1; c <= totalCols; c++) {
         ws.getCell(4, c).border = {
           bottom: { style: 'medium', color: { argb: 'FF0B3D2E' } }
@@ -1002,7 +1028,7 @@ export function ExecutiveReportView() {
       // Embed GDT Logo in True Visual Center with 1:1 Fixed Aspect Ratio (editAs: 'oneCell')
       if (logoImageId !== null) {
         ws.addImage(logoImageId, {
-          tl: { col: logoColZeroIndexed, row: 0.15 } as any,
+          tl: { col: computedLogoCol, row: 0.15 } as any,
           ext: { width: 82, height: 82 },
           editAs: 'oneCell'
         });
@@ -2070,26 +2096,28 @@ export function ExecutiveReportView() {
         {/* ----------------------------------------------------------------- */}
         {/* ១. ក្បាលទំព័រផ្លូវការ (OFFICIAL ROYAL GOVERNMENT HEADER)          */}
         {/* ----------------------------------------------------------------- */}
-        <div className="overflow-x-auto print:overflow-visible">
-          <div className="grid grid-cols-3 items-start gap-4 pb-3 border-b-2 border-[#05402D] min-w-[680px] print:min-w-0">
+        <div className="overflow-x-auto print:overflow-visible w-full">
+          <div className="grid grid-cols-3 w-full items-start gap-4 pb-3 border-b-2 border-[#05402D] min-w-[680px] print:min-w-0 print:w-full">
             {/* Left Side: Ministry & General Department */}
-            <div className="justify-self-start text-center space-y-0.5 w-[260px]">
-              <p className="font-moul text-xs sm:text-sm text-[#05402D] leading-relaxed text-center">
-                ក្រសួងសេដ្ឋកិច្ច និងហិរញ្ញវត្ថុ
-              </p>
-              <p className="font-moul text-xs sm:text-sm text-[#05402D] leading-relaxed text-center">
-                អគ្គនាយកដ្ឋានពន្ធដារ
-              </p>
-              <p className="font-siemreap text-xs font-bold text-slate-800 text-center">
-                នាយកដ្ឋានបច្ចេកវិទ្យាព័ត៌មាន
-              </p>
-              <p className="text-[11px] text-slate-600 font-medium text-center">
-                លេខ៖ ........................... អពដ/នបព
-              </p>
+            <div className="flex justify-start">
+              <div className="text-center w-fit space-y-0.5">
+                <p className="font-moul text-xs sm:text-sm text-[#05402D] leading-relaxed text-center whitespace-nowrap">
+                  ក្រសួងសេដ្ឋកិច្ច និងហិរញ្ញវត្ថុ
+                </p>
+                <p className="font-moul text-xs sm:text-sm text-[#05402D] leading-relaxed text-center whitespace-nowrap">
+                  អគ្គនាយកដ្ឋានពន្ធដារ
+                </p>
+                <p className="font-siemreap text-xs font-bold text-slate-800 text-center whitespace-nowrap">
+                  នាយកដ្ឋានបច្ចេកវិទ្យាព័ត៌មាន
+                </p>
+                <p className="text-[11px] text-slate-600 font-medium text-center whitespace-nowrap">
+                  លេខ៖ ........................... អពដ/នបព
+                </p>
+              </div>
             </div>
 
             {/* Center Column: Official GDT Logo */}
-            <div className="flex flex-col items-center justify-center justify-self-center">
+            <div className="flex justify-center items-center">
               <img
                 src={gdtLogo || '/gdtlogo.png'}
                 alt="អគ្គនាយកដ្ឋានពន្ធដារ - General Department of Taxation"
@@ -2103,24 +2131,26 @@ export function ExecutiveReportView() {
               />
             </div>
 
-            {/* Right Side: Kingdom of Cambodia Motto */}
-            <div className="justify-self-end space-y-0.5 w-[280px] text-center leading-[25px]">
-              <p className="font-moul text-xs sm:text-sm text-[#05402D] leading-relaxed text-center">
-                ព្រះរាជាណាចក្រកម្ពុជា
-              </p>
-              <p className="font-moul text-xs sm:text-sm text-[#05402D] leading-relaxed text-center">
-                ជាតិ សាសនា ព្រះមហាក្សត្រ
-              </p>
-              <div className="text-[#D4AF37] font-bold tracking-[0.25em] text-xs select-none text-center">
-                ✦ ✦ ✦
+            {/* Right Side: Kingdom of Cambodia Motto (Far Right Edge) */}
+            <div className="flex justify-end w-full">
+              <div className="text-center w-fit ml-auto space-y-0.5 leading-[25px]">
+                <p className="font-moul text-xs sm:text-sm text-[#05402D] leading-relaxed text-center whitespace-nowrap">
+                  ព្រះរាជាណាចក្រកម្ពុជា
+                </p>
+                <p className="font-moul text-xs sm:text-sm text-[#05402D] leading-relaxed text-center whitespace-nowrap">
+                  ជាតិ សាសនា ព្រះមហាក្សត្រ
+                </p>
+                <div className="text-[#D4AF37] font-bold tracking-[0.25em] text-xs select-none text-center">
+                  ✦ ✦ ✦
+                </div>
               </div>
             </div>
           </div>
         </div>
 
         {/* Report Title Centerpiece */}
-        <div className="text-center py-3 space-y-1">
-          <h1 className="font-moul text-sm sm:text-base lg:text-lg text-[#05402D] leading-snug">
+        <div className="text-center w-full py-3 space-y-1">
+          <h1 className="font-moul text-sm sm:text-base lg:text-lg text-[#05402D] leading-snug text-center w-full">
             របាយការណ៍សង្ខេបស្តុកសម្ភារឧបករណ៍បច្ចេកទេស និងសម្ភារប្រើប្រាស់
           </h1>
           <div className="flex flex-wrap items-center justify-center text-xs font-semibold text-slate-700 pt-0.5">
@@ -2413,23 +2443,23 @@ export function ExecutiveReportView() {
               </div>
             </div>
 
-            <div className="overflow-x-auto border border-slate-400 rounded-lg">
+            <div className="overflow-x-auto print:overflow-visible border border-slate-400 rounded-lg">
               <table className="w-full text-left border-collapse matrix-table">
                 <thead>
                   <tr className="bg-[#05402D] text-white font-bold">
-                    <th className="py-2 px-1.5 border border-slate-400 text-center text-[11px] min-w-[32px] w-8 align-middle">
+                    <th className="py-2 px-1.5 border border-slate-400 text-center text-[11px] min-w-[32px] w-8 print:min-w-0 align-middle">
                       ល.រ
                     </th>
-                    <th className="py-2 px-1.5 border border-slate-400 text-center text-[11px] min-w-[56px] w-14 align-middle">
+                    <th className="py-2 px-1.5 border border-slate-400 text-center text-[11px] min-w-[56px] w-14 print:min-w-0 align-middle">
                       កូដ
                     </th>
-                    <th className="py-2 px-2.5 border border-slate-400 text-left text-[11px] min-w-[175px] align-middle">
+                    <th className="py-2 px-2.5 border border-slate-400 text-left text-[11px] min-w-[175px] print:min-w-0 align-middle">
                       ឈ្មោះសម្ភារៈ
                     </th>
-                    <th className="py-2 px-1.5 border border-slate-400 text-center text-[11px] min-w-[46px] w-12 align-middle">
+                    <th className="py-2 px-1.5 border border-slate-400 text-center text-[11px] min-w-[46px] w-12 print:min-w-0 align-middle">
                       ខ្នាត
                     </th>
-                    <th className="py-2 px-1.5 border border-slate-400 text-center text-[11px] min-w-[58px] w-15 align-middle bg-[#03291E] text-[#D4AF37]">
+                    <th className="py-2 px-1.5 border border-slate-400 text-center text-[11px] min-w-[58px] w-15 print:min-w-0 align-middle bg-[#03291E] text-[#D4AF37]">
                       សរុបរួម
                     </th>
                     {unifiedLocations.map((loc, idx) => {
@@ -2442,7 +2472,7 @@ export function ExecutiveReportView() {
                         <th
                           key={loc.id}
                           title={formatLocationOption(loc, 'kh')}
-                          className={`border border-slate-400 p-0 align-middle min-w-[34px] w-[34px] h-[175px] ${
+                          className={`border border-slate-400 p-0 align-middle min-w-[34px] w-[34px] h-[175px] print:min-w-0 print:w-auto print:h-[135px] ${
                             isCentral
                               ? 'bg-emerald-950 text-[#D4AF37]'
                               : isTechHq
@@ -2450,7 +2480,7 @@ export function ExecutiveReportView() {
                                 : 'bg-[#05402D] text-white'
                           }`}
                         >
-                          <div className="w-full h-[175px] flex items-center justify-center">
+                          <div className="w-full h-[175px] print:h-[135px] flex items-center justify-center">
                             <div className="matrix-header-cell">
                               {shortName}
                             </div>
