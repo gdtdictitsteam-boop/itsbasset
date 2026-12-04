@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { User, Session, createClient } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured, getSupabaseConfig } from '../lib/supabase';
+import { logUserActivity, resetViewActivityThrottle } from '../lib/activityLogger';
 import { UserProfile } from '../types';
 
 export const INITIAL_USER_PROFILES: UserProfile[] = [
@@ -529,6 +530,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Sign out - completely purge session, state, and localStorage tokens
   const signOut = async () => {
+    resetViewActivityThrottle();
     setUser(null);
     setSession(null);
     setPersistedSession(null);
@@ -837,6 +839,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } as User);
 
     fetchUsersList();
+
+    // Non-blocking background activity log for Sign In
+    void logUserActivity({
+      user: profileRecord,
+      action_type: 'LOGIN',
+      action_detail: 'បានចូលប្រើប្រាស់ប្រព័ន្ធ (Sign In)',
+    });
   }, [fetchUsersList]);
 
   return (

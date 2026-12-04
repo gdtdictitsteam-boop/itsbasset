@@ -14,6 +14,8 @@ import {
   supabaseRecordAdjustment,
 } from '../lib/supabase';
 import { useLocationContext } from './LocationContext';
+import { useAuth } from './AuthContext';
+import { logUserActivity } from '../lib/activityLogger';
 
 // Purge any legacy localStorage cache for items, inventory, or transactions
 // (Preserving only Auth session and Supabase connection keys)
@@ -139,6 +141,7 @@ export const isHqLocationOrRow = (rowOrLoc: any, locationsList?: Location[]): bo
 
 export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const { setLocationsList } = useLocationContext();
+  const { user, userProfile, userDisplayName, userLocationId, userRole } = useAuth();
 
   const [items, setItems] = useState<Item[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
@@ -264,6 +267,43 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     await refreshInventory();
   };
 
+  // Helper to construct enriched user metadata for non-blocking activity logs
+  const getLoggerUser = useCallback(
+    (fallbackLocId?: string) => {
+      const targetLocId = String(userLocationId || userProfile?.location_id || fallbackLocId || '').trim();
+      const codeMap: Record<string, string> = {
+        '1': 'HQ-ITSB',
+        '2': '7MK',
+        '3': 'CKM',
+        '4': 'DKO',
+        '5': 'DPE',
+        '6': 'TKO',
+        '24': 'KPC',
+      };
+      const targetCode = codeMap[targetLocId] || targetLocId;
+      const matchedLoc = locations.find(
+        (l) =>
+          l.id !== 'ALL' &&
+          (String(l.id) === targetLocId ||
+            String(l.code).toUpperCase() === targetCode.toUpperCase())
+      );
+
+      return {
+        id: userProfile?.id || user?.id,
+        email: userProfile?.email || user?.email,
+        full_name: userDisplayName || userProfile?.full_name || user?.user_metadata?.full_name,
+        role: userRole,
+        location_id: targetLocId || null,
+        branch_name:
+          (userProfile as any)?.branch_name ||
+          (user?.user_metadata as any)?.branch_name ||
+          matchedLoc?.name_kh ||
+          (userRole === 'CentralAdmin' ? 'ស្តុកសម្ភារបច្ចេកទេស HQ-ITSB' : ''),
+      };
+    },
+    [user, userProfile, userDisplayName, userLocationId, userRole, locations]
+  );
+
   // Record Stock In: Directly insert into Supabase transactions and upsert inventory
   const recordStockIn = async (params: StockInParams): Promise<{ success: boolean; message: string; newQuantity?: number }> => {
     const targetItem = items.find(i => String(i.id) === String(params.itemId) || String(i.code) === String(params.itemId));
@@ -348,6 +388,12 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
 
       await refreshInventory();
 
+      void logUserActivity({
+        user: getLoggerUser(targetLoc?.id || params.locationId),
+        action_type: 'UPDATE_DATA',
+        action_detail: `បញ្ចូលស្តុកថ្មី (Stock In) — ${targetItem?.code ? `[${targetItem.code}] ` : ''}${targetItem?.name_kh || ''} (${params.quantity} ${targetItem?.unit || 'គ្រឿង'})`,
+      });
+
       return { 
         success: true, 
         newQuantity: res.newQuantity,
@@ -427,6 +473,12 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       }
 
       await refreshInventory();
+
+      void logUserActivity({
+        user: getLoggerUser(targetLoc?.id || params.locationId),
+        action_type: 'UPDATE_DATA',
+        action_detail: `ដកប្រើប្រាស់សម្ភារ (Stock Out) — ${targetItem?.code ? `[${targetItem.code}] ` : ''}${targetItem?.name_kh || ''} (${params.quantity} ${targetItem?.unit || 'គ្រឿង'})`,
+      });
 
       return { 
         success: true, 
@@ -554,6 +606,12 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
 
       await refreshInventory();
 
+      void logUserActivity({
+        user: getLoggerUser(fromLoc.id),
+        action_type: 'UPDATE_DATA',
+        action_detail: `ប្រគល់/ផ្ទេរសម្ភារទៅសាខា (Handover) — ${targetItem.code ? `[${targetItem.code}] ` : ''}${targetItem.name_kh} (${params.quantity} ${targetItem.unit || 'គ្រឿង'} -> ${toLoc.code || toLoc.name_kh})`,
+      });
+
       return {
         success: true,
         message: `បានផ្ទេរ និងកត់ត្រាចូលប្រព័ន្ធទិន្នន័យ (status: COMPLETED) ជោគជ័យ!`
@@ -586,6 +644,13 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       }
 
       await refreshInventory();
+
+      void logUserActivity({
+        user: getLoggerUser(),
+        action_type: 'UPDATE_DATA',
+        action_detail: `ទទួលស្គាល់ការផ្ទេរសម្ភារ (Acknowledge Handover) — TX: ${transactionId}`,
+      });
+
       return { success: true, message: 'បានទទួលស្គាល់ការផ្ទេរសម្ភារៈជោគជ័យ!', newBranchQuantity: res.newBranchQuantity };
     } catch (err: any) {
       console.error('Exception acknowledging handover in Supabase:', err);
@@ -685,6 +750,12 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       }
 
       await refreshInventory();
+
+      void logUserActivity({
+        user: getLoggerUser(targetLoc?.id || params.locationId),
+        action_type: 'UPDATE_DATA',
+        action_detail: `កែតម្រូវស្តុក (Adjustment) — ${targetItem?.code ? `[${targetItem.code}] ` : ''}${targetItem?.name_kh || ''} (ចំនួនជាក់ស្តែង: ${params.actualQuantity} ${targetItem?.unit || 'គ្រឿង'})`,
+      });
 
       return { 
         success: true, 

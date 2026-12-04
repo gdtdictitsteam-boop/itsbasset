@@ -194,10 +194,36 @@ export function LoginView({
         (locationCtx as any).setSelectedLocation(String(user.location_id));
       }
 
+      const rawLocId = String(user.location_id || '').trim();
+      const locLegacyMap: Record<string, string> = {
+        '1': 'HQ-ITSB',
+        '2': '7MK',
+        '3': 'CKM',
+        '4': 'DKO',
+        '5': 'DPE',
+        '6': 'TKO',
+        '24': 'KPC',
+      };
+      const targetLocCode = locLegacyMap[rawLocId] || rawLocId;
+      const matchedLoc = locationCtx?.allLocationsList?.find(
+        (l) =>
+          String(l.id) === rawLocId ||
+          String(l.code).toUpperCase() === targetLocCode.toUpperCase()
+      );
+      const resolvedBranchName =
+        user.branch_name ||
+        user.branch ||
+        (matchedLoc ? matchedLoc.name_kh : isUserBranch ? '' : 'ស្តុកសម្ភារបច្ចេកទេស HQ-ITSB');
+
+      const enrichedUser = {
+        ...user,
+        branch_name: resolvedBranchName,
+      };
+
       if (typeof onLoginSuccess === 'function') {
-        onLoginSuccess(user);
+        onLoginSuccess(enrichedUser);
       } else if (typeof setUser === 'function') {
-        setUser(user);
+        setUser(enrichedUser);
       }
 
     } catch (err: any) {

@@ -14,6 +14,7 @@ import {
   History,
   MapPin,
   FileBarChart2,
+  Activity,
   X
 } from 'lucide-react';
 import logoStock from '../logostock1.png';
@@ -78,6 +79,7 @@ export function Sidebar({ currentView, setCurrentView, isOpen = false, onClose }
       title: language === 'kh' ? 'ប្រព័ន្ធ' : 'System',
       items: [
         { id: 'auditTrail', icon: History, label: language === 'kh' ? 'ប្រវត្តិសវនកម្ម (Audit Trail)' : 'Audit Trail' },
+        { id: 'userLogs', icon: Activity, label: language === 'kh' ? 'ប្រវត្តិចូលប្រើប្រាស់ (User Logs)' : 'User Logs' },
       ]
     }
   ];

@@ -4,9 +4,12 @@ import { Image as ImageIcon, PlusCircle, ChevronDown, Check, X, RefreshCw, Alert
 import { insertItemToSupabase, uploadItemImageToStorage, isSupabaseConfigured, validateUploadFile } from '../lib/supabase';
 import { useInventoryContext } from '../contexts/InventoryContext';
 import { formatLocationOption } from '../contexts/LocationContext';
+import { useAuth } from '../contexts/AuthContext';
+import { logUserActivity } from '../lib/activityLogger';
 
 export function NewItemView() {
   const { refreshInventory, addNewItemToContext, locations } = useInventoryContext();
+  const { user, userProfile, userDisplayName, userLocationId, userRole } = useAuth();
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
   const [fileUploadError, setFileUploadError] = useState<string | null>(null);
@@ -231,6 +234,25 @@ export function NewItemView() {
       }
 
       if (res.success && res.savedToSupabase) {
+        const matchedBranch = locations.find(
+          (l) => String(l.id) === String(userLocationId || locationId) || String(l.code) === String(userLocationId || locationId)
+        );
+        void logUserActivity({
+          user: {
+            id: userProfile?.id || user?.id,
+            email: userProfile?.email || user?.email,
+            full_name: userDisplayName || userProfile?.full_name,
+            role: userRole,
+            location_id: userLocationId || userProfile?.location_id || locationId,
+            branch_name:
+              matchedBranch?.name_kh ||
+              (userProfile as any)?.branch_name ||
+              'ស្តុកសម្ភារបច្ចេកទេស HQ-ITSB',
+          },
+          action_type: 'UPDATE_DATA',
+          action_detail: `បង្កើតមុខសម្ភារថ្មី (New Item) — [${materialCode}] ${materialName}`,
+        });
+
         let successMsg = `រក្សាទុកក្នុងប្រព័ន្ធទិន្នន័យជោគជ័យ! (Item ID: ${res.item?.id || newItemId})`;
         if (finalImageUrl) {
           successMsg += ' | រូបភាពត្រូវបាន Upload និងរក្សាទុកក្នុងប្រព័ន្ធទិន្នន័យរួចរាល់។';

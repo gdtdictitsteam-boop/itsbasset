@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { LanguageProvider } from './contexts/LanguageContext';
-import { LocationProvider } from './contexts/LocationContext';
+import { LocationProvider, useLocationContext } from './contexts/LocationContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { InventoryProvider } from './contexts/InventoryContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -22,13 +22,16 @@ import { AuditTrailView } from './views/AuditTrailView';
 import { NewItemView } from './views/NewItemView';
 import { AdjustmentView } from './views/AdjustmentView';
 import { ExecutiveReportView } from './views/ExecutiveReportView';
+import { UserLogsView } from './views/UserLogsView';
 import { useLanguage } from './contexts/LanguageContext';
+import { logUserActivity } from './lib/activityLogger';
 
 function MainLayout() {
   const [currentView, setCurrentView] = useState('dashboard');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { t } = useLanguage();
-  const { isBranchUser, isCentralAdmin } = useAuth();
+  const { user, userProfile, userDisplayName, userLocationId, userRole, isBranchUser, isCentralAdmin } = useAuth();
+  const { allLocationsList, assignedBranchLocation } = useLocationContext();
 
   // Enforce view restriction for BranchUser and block removed 'sql' view for all roles:
   useEffect(() => {
@@ -40,6 +43,56 @@ function MainLayout() {
       setCurrentView('dashboard');
     }
   }, [isBranchUser, currentView]);
+
+  // Non-blocking VIEW_DATA logger for Dashboard, Inventory, and Reports (5-min same-session deduplication handled inside activityLogger)
+  useEffect(() => {
+    const viewDetailsMap: Record<string, string> = {
+      dashboard: 'ចូលមើលផ្ទាំងគ្រប់គ្រង (Dashboard)',
+      inventory: 'ចូលមើលស្តុកបច្ចុប្បន្ន (Inventory)',
+      executiveReport: 'ចូលមើលរបាយការណ៍រួម (Reports)',
+    };
+    const detail = viewDetailsMap[currentView];
+    if (!detail) return;
+
+    const email = userProfile?.email || user?.email;
+    if (!email) return;
+
+    const rawLocId = String(userLocationId || userProfile?.location_id || '').trim();
+    const matchedLoc = allLocationsList.find(
+      (l) =>
+        l.id !== 'ALL' &&
+        (String(l.id) === rawLocId || String(l.code).toUpperCase() === rawLocId.toUpperCase())
+    );
+    const resolvedBranch =
+      (userProfile as any)?.branch_name ||
+      assignedBranchLocation?.name_kh ||
+      matchedLoc?.name_kh ||
+      (isCentralAdmin ? 'ស្តុកសម្ភារបច្ចេកទេស HQ-ITSB' : '');
+
+    void logUserActivity({
+      user: {
+        id: userProfile?.id || user?.id,
+        email,
+        full_name: userDisplayName || userProfile?.full_name,
+        role: userRole,
+        location_id: rawLocId || null,
+        branch_name: resolvedBranch,
+      },
+      action_type: 'VIEW_DATA',
+      action_detail: detail,
+    });
+  }, [
+    currentView,
+    user?.id,
+    user?.email,
+    userProfile,
+    userDisplayName,
+    userLocationId,
+    userRole,
+    isCentralAdmin,
+    assignedBranchLocation,
+    allLocationsList,
+  ]);
 
   const renderView = () => {
     // If BranchUser, allow the permitted views (dashboard, inventory & executiveReport locked to assigned branch)
@@ -90,6 +143,12 @@ function MainLayout() {
         return <AdjustmentView />;
       case 'auditTrail':
         return <AuditTrailView />;
+      case 'userLogs':
+        return (
+          <ProtectedRoute allowedRoles={['CentralAdmin', 'Admin-GDT']}>
+            <UserLogsView />
+          </ProtectedRoute>
+        );
       default:
         return <DashboardView onNavigate={(view) => setCurrentView(view)} />;
     }
